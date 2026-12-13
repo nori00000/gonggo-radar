@@ -1,5 +1,7 @@
 # 공고알림봇 (Agricultural Announcement Alert Bot)
 
+> **명칭 정리 (2026-12-13)**: 저장소 이름 `gonggo-radar`, 설치 스크립트·문서의 별칭 「공고레이더」, 런타임 표시 이름(`alert/config.yaml`의 `app.name`) 「농업공고알림봇」은 같은 프로젝트다. 아래 systemd 예시의 `agrion` 서비스·사용자 이름은 서버 등록 당시의 식별자이며 제품명이 아니다.
+
 > **한눈에 / At a glance**
 >
 > A crawler and analysis pipeline for agricultural, landscape, healing-industry, and public-support announcements.
@@ -349,9 +351,9 @@ schedule:
 
 **systemd 서비스 등록**:
 ```bash
-# /etc/systemd/system/agrion-alert.service
+# /etc/systemd/system/agrion-alert.service  (서비스·사용자 이름 agrion은 서버 등록 당시 식별자)
 [Unit]
-Description=Agrion Automation Alert System
+Description=농업공고알림봇 자동 알림 시스템 (gonggo-radar)
 After=network.target
 
 [Service]
