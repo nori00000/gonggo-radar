@@ -135,7 +135,7 @@ class Subsidy24Crawler(BaseCrawler):
             "perPage": self.per_page,
         }
 
-        self.logger.debug(f"Fetching from Subsidy24 API with params: {params}")
+        self.logger.debug("Fetching from Subsidy24 API (key redacted)")
 
         response = self.get(self.BASE_URL, params=params)
         if not response:

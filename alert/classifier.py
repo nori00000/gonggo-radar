@@ -14,6 +14,9 @@ DOMAIN_KOREAN_MAP = {
     "manufacturing": "제조/굿즈",
     "public_procurement": "공공조달",
     "ai_digital": "AI/디지털",
+    "ai_voucher": "AI 도입·바우처",
+    "ai_training": "AI 교육·훈련기관",
+    "ai_rnd": "AI R&D",
     "forest_social_economy": "산림형 사회적경제",
 }
 
@@ -42,6 +45,18 @@ DOMAIN_KEYWORDS = {
     "ai_digital": {
         "primary": ["AI융합", "디지털전환", "인공지능"],
         "secondary": ["콘텐츠", "ICT", "데이터", "자동화", "플랫폼", "디지털"],
+    },
+    "ai_voucher": {
+        "primary": ["AI바우처", "AI 바우처", "AI 도입", "인공지능 도입", "공급기업 POOL", "수요기업"],
+        "secondary": ["바우처", "공급기업", "AI 솔루션", "데이터바우처"],
+    },
+    "ai_training": {
+        "primary": ["AI 교육", "인공지능 교육", "K-디지털 트레이닝", "훈련기관 모집", "교육 운영기관"],
+        "secondary": ["교육기관", "직업훈련", "교육과정", "디지털 훈련"],
+    },
+    "ai_rnd": {
+        "primary": ["AI R&D", "인공지능 연구개발", "AI 기술개발", "AI 연구개발"],
+        "secondary": ["인공지능", "연구개발", "기술개발", "실증"],
     },
     "forest_social_economy": {
         "primary": [

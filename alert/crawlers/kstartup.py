@@ -78,7 +78,7 @@ class KStartupCrawler(BaseCrawler):
             "perPage": self.per_page,
         }
 
-        self.logger.debug(f"Fetching from K-Startup API with params: {params}")
+        self.logger.debug("Fetching from K-Startup API (key redacted)")
 
         response = self.get(self.API_ENDPOINT, params=params)
         if not response:

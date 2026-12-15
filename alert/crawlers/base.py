@@ -1,6 +1,7 @@
 """크롤러 추상 베이스 클래스"""
 import abc
 import json
+import re
 import subprocess
 import sys
 import time
@@ -134,8 +135,12 @@ class BaseCrawler(abc.ABC):
                 return response
             except requests.RequestException as e:
                 last_error = e
+                safe_error = re.sub(
+                    r"(?i)(serviceKey|api_key|apiKey)=([^&\s]+)",
+                    r"\1=[REDACTED]", str(e),
+                )
                 self.logger.warning(
-                    f"Attempt {attempt}/{self.retry_count} failed for {url}: {e}"
+                    f"Attempt {attempt}/{self.retry_count} failed for {url}: {safe_error}"
                 )
                 if attempt < self.retry_count:
                     time.sleep(self.retry_delay)
@@ -143,7 +148,11 @@ class BaseCrawler(abc.ABC):
         self.logger.error(f"All {self.retry_count} attempts failed for {url}")
         # P2-X H1: 로그만 남기고 None 을 돌려주면 파이프라인은 이 실패를 볼 수 없다.
         # 소스별 사유를 남겨 run_history 가 status='error' 로 기록하게 한다.
-        self.record_fetch_error(f"{method} {url}: {last_error}")
+        safe_last_error = re.sub(
+            r"(?i)(serviceKey|api_key|apiKey)=([^&\s]+)",
+            r"\1=[REDACTED]", str(last_error),
+        )
+        self.record_fetch_error(f"{method} {url}: {safe_last_error}")
         return None
 
     def record_fetch_error(self, message: str) -> None:

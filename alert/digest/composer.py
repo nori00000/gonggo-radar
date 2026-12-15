@@ -2427,6 +2427,10 @@ def item_line(item: Dict) -> str:
     if item["verdict"] == VERDICT_APPLY:
         head = f"[{item['label']}] {head}"
 
+    from ..business_match import suggested_entity
+    entity = suggested_entity(item["title"])
+    if entity:
+        parts.append(f"검토 사업자: {entity} (자격 확인 필요)")
     return f"{head} — " + " · ".join(parts)
 
 

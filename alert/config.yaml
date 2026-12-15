@@ -77,6 +77,27 @@ crawler:
       # 현재 HTML 크롤러의 목적지와 구조가 달라졌다. 전용 파서 확인 전 비활성.
       enabled: false
       base_url: "https://www.gbsa.or.kr"
+    nipa_ai:
+      enabled: true
+      base_url: "https://www.nipa.kr"
+    nia_ai:
+      enabled: true
+      base_url: "https://www.nia.or.kr"
+    tipa_ai:
+      enabled: true
+      base_url: "https://www.tipa.or.kr"
+    msit_ai:
+      enabled: true
+      base_url: "https://www.msit.go.kr"
+    kocca_ai:
+      enabled: true
+      base_url: "https://welcon.kocca.kr"
+    egbiz_ai:
+      enabled: true
+      base_url: "https://www.egbiz.or.kr"
+    seoulai:
+      enabled: true
+      base_url: "https://www.seoulaihub.kr"
     socialenterprise:
       enabled: true
       base_url: "https://www.socialenterprise.or.kr"
@@ -239,6 +260,13 @@ keywords:
     - "사회적기업"
     - "소셜벤처"
   boost:
+    # AI 도입·교육·연구개발
+    - "AI바우처"
+    - "인공지능 도입"
+    - "AI 교육"
+    - "훈련기관"
+    - "AI 연구개발"
+    - "데이터바우처"
     # 농업 일반
     - "농업"
     - "영농"
