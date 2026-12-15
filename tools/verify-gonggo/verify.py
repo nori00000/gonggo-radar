@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "forest_press"
+ALLOWED_HOSTS = frozenset({"www.forest.go.kr", "forest.go.kr"})
 
 
 def clean_environment(work_dir: Path) -> None:
@@ -31,36 +33,86 @@ def clean_environment(work_dir: Path) -> None:
 
 
 def install_network_guard() -> dict[str, int]:
-    """Allow public reads only; count attempted Telegram traffic even if caught."""
+    """Allow only HTTPS reads to declared hosts, including at the socket layer."""
     import requests
 
-    attempts = {"telegram": 0, "writes": 0}
+    attempts = {"telegram": 0, "writes": 0, "blocked_hosts": 0}
     original_send = requests.sessions.Session.send
     original_getaddrinfo = socket.getaddrinfo
+    original_socket = socket.socket
+    allowed_addresses: set[str] = set()
+
+    def reject_host(host: str) -> None:
+        attempts["blocked_hosts"] += 1
+        if host == "api.telegram.org":
+            attempts["telegram"] += 1
+        raise RuntimeError("Unlisted network host blocked")
 
     def guarded_send(session, request, **kwargs):
         host = (urlsplit(request.url).hostname or "").lower().rstrip(".")
-        if host == "api.telegram.org":
-            attempts["telegram"] += 1
-            raise RuntimeError("Telegram request blocked")
+        if host not in ALLOWED_HOSTS or urlsplit(request.url).scheme != "https":
+            reject_host(host)
         if request.method.upper() not in ("GET", "HEAD"):
             attempts["writes"] += 1
             raise RuntimeError("Non-read HTTP request blocked")
         return original_send(session, request, **kwargs)
 
     def guarded_getaddrinfo(host, *args, **kwargs):
-        if isinstance(host, str) and host.lower().rstrip(".") == "api.telegram.org":
-            attempts["telegram"] += 1
-            raise RuntimeError("Telegram DNS blocked")
-        return original_getaddrinfo(host, *args, **kwargs)
+        normalized = host.lower().rstrip(".") if isinstance(host, str) else ""
+        if normalized not in ALLOWED_HOSTS:
+            reject_host(normalized)
+        answers = original_getaddrinfo(host, *args, **kwargs)
+        allowed_addresses.update(str(answer[4][0]) for answer in answers)
+        return answers
 
+    class GuardedSocket(original_socket):
+        def _check_destination(self, address):
+            if self.family != socket.AF_UNIX:
+                destination = str(address[0]) if isinstance(address, tuple) else ""
+                if destination not in allowed_addresses:
+                    reject_host(destination)
+
+        def connect(self, address):
+            self._check_destination(address)
+            return super().connect(address)
+
+        def connect_ex(self, address):
+            self._check_destination(address)
+            return super().connect_ex(address)
+
+    def blocked_popen(*_args, **_kwargs):
+        attempts["subprocess"] += 1
+        raise RuntimeError("Child process blocked during verification")
+
+    attempts["subprocess"] = 0
     requests.sessions.Session.send = guarded_send
     socket.getaddrinfo = guarded_getaddrinfo
+    socket.socket = GuardedSocket
+    subprocess.Popen = blocked_popen
     return attempts
 
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def tree_identity() -> tuple[str, bool, str | None]:
+    """Bind evidence to a clean HEAD; hash dirty status and tracked diff only."""
+    command = ["git", "-C", str(ROOT)]
+    head = subprocess.check_output([*command, "rev-parse", "HEAD"], text=True).strip()
+    status = subprocess.check_output([*command, "status", "--porcelain", "-z",
+                                      "--untracked-files=all"])
+    if not status:
+        return head, False, None
+    diff = subprocess.check_output([*command, "diff", "--binary", "HEAD", "--"])
+    return head, True, hashlib.sha256(status + diff).hexdigest()
+
+
+def write_result(out_dir: Path, result: dict) -> None:
+    (out_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
 
 
 def run(out_dir: Path) -> dict:
@@ -72,11 +124,14 @@ def run(out_dir: Path) -> dict:
     out_dir = out_dir.resolve()
     clean_environment(out_dir)
 
-    head = subprocess.check_output(
-        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
-    ).strip()
-    result = {"schema_version": 1, "commit_sha": head, "pass": False,
-              "steps": [], "artifacts": {}, "telegram_calls": 0}
+    head, dirty, diff_hash = tree_identity()
+    result = {"schema_version": 1, "commit_sha": head, "dirty": dirty,
+              "dirty_tree_sha256": diff_hash, "verifiable": not dirty,
+              "pass": False, "steps": [], "artifacts": {}, "telegram_calls": 0}
+    result["steps"].append({"name": "worktree_clean", "pass": not dirty})
+    if dirty:
+        write_result(out_dir, result)
+        return result
     db_path = out_dir / "collection.sqlite3"
     digest_path = out_dir / "weekly-digest.md"
     db = None
@@ -131,12 +186,11 @@ def run(out_dir: Path) -> dict:
         result["telegram_calls"] = attempts["telegram"]
         result["steps"].append({"name": "network_guard", "pass": not any(attempts.values()),
                                 "telegram_calls": attempts["telegram"],
-                                "write_attempts": attempts["writes"]})
-        result["pass"] = all(step["pass"] for step in result["steps"]) and len(result["steps"]) == 3
-        (out_dir / "result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+                                "write_attempts": attempts["writes"],
+                                "blocked_hosts": attempts["blocked_hosts"],
+                                "subprocess_attempts": attempts["subprocess"]})
+        result["pass"] = all(step["pass"] for step in result["steps"]) and len(result["steps"]) == 4
+        write_result(out_dir, result)
     return result
 
 
@@ -145,7 +199,8 @@ def main() -> int:
     parser.add_argument("--out-dir", required=True, type=Path)
     args = parser.parse_args()
     try:
-        result = run(args.out_dir)
+        with redirect_stdout(sys.stderr):
+            result = run(args.out_dir)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
