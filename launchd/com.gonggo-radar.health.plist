@@ -23,7 +23,7 @@
 		<key>PATH</key>
 		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
 		<key>PYTHONPATH</key>
-		<string>/Users/leesangmin/gonggo-radar</string>
+		<string>__GONGGO_ROOT__</string>
 		<key>PYTHONUNBUFFERED</key>
 		<string>1</string>
 	</dict>
@@ -36,14 +36,14 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/bash</string>
-		<string>/Users/leesangmin/gonggo-radar/scripts/health_job.sh</string>
+		<string>__GONGGO_ROOT__/scripts/health_job.sh</string>
 	</array>
 	<key>RunAtLoad</key>
 	<false/>
 	<key>StandardErrorPath</key>
-	<string>/Users/leesangmin/Library/Logs/gonggo-radar/health.log</string>
+	<string>__GONGGO_HOME__/Library/Logs/gonggo-radar/health.log</string>
 	<key>StandardOutPath</key>
-	<string>/Users/leesangmin/Library/Logs/gonggo-radar/health.log</string>
+	<string>__GONGGO_HOME__/Library/Logs/gonggo-radar/health.log</string>
 	<key>StartCalendarInterval</key>
 	<array>
 		<dict>
@@ -58,6 +58,6 @@
 	<key>ThrottleInterval</key>
 	<integer>300</integer>
 	<key>WorkingDirectory</key>
-	<string>/Users/leesangmin/gonggo-radar</string>
+	<string>__GONGGO_ROOT__</string>
 </dict>
 </plist>

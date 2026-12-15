@@ -16,3 +16,5 @@ python scripts/feedback_report.py --db /tmp/gonggo-feedback-demo.db --out-dir /t
 ```
 
 실제 수신 배선 및 규칙 변경 승인 동작은 HQ 봇 저장소와 함께 검토해야 한다. 그 전에는 카드 전송을 활성화하지 않는다. 수신 배선과 테스트를 마친 뒤 운영 launchd 환경에서 `GONGGO_FEEDBACK_CARDS_ENABLED=1`을 설정한다. 기본값은 꺼짐이다.
+
+다섯 launchd 잡의 단일 운영 경로 설치와 그룹 카드 활성화 순서는 [운영 안내](operations.md)를 따른다.
