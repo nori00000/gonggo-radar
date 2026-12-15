@@ -4,13 +4,13 @@
   <key>Label</key><string>com.gonggo-radar.feedback</string>
   <key>ProgramArguments</key><array>
     <string>/bin/bash</string>
-    <string>/Users/leesangmin/gonggo-radar/scripts/feedback_job.sh</string>
+    <string>__GONGGO_ROOT__/scripts/feedback_job.sh</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/leesangmin/gonggo-radar</string>
+  <key>WorkingDirectory</key><string>__GONGGO_ROOT__</string>
   <key>StartCalendarInterval</key><dict>
     <key>Weekday</key><integer>4</integer><key>Hour</key><integer>22</integer>
     <key>Minute</key><integer>30</integer>
   </dict>
-  <key>StandardOutPath</key><string>/Users/leesangmin/Library/Logs/gonggo-radar/feedback.log</string>
-  <key>StandardErrorPath</key><string>/Users/leesangmin/Library/Logs/gonggo-radar/feedback.log</string>
+  <key>StandardOutPath</key><string>__GONGGO_HOME__/Library/Logs/gonggo-radar/feedback.log</string>
+  <key>StandardErrorPath</key><string>__GONGGO_HOME__/Library/Logs/gonggo-radar/feedback.log</string>
 </dict></plist>
