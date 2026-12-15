@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 
@@ -99,6 +99,14 @@ class AiBoardCrawler(BaseCrawler):
     def _reserve_request(self) -> bool:
         path = self._budget_path()
         path.parent.mkdir(parents=True, exist_ok=True)
+        cutoff = date.today() - timedelta(days=30)
+        for old in path.parent.glob(f"{self.SOURCE}-*.json"):
+            try:
+                recorded_day = date.fromisoformat(old.stem.removeprefix(f"{self.SOURCE}-"))
+            except ValueError:
+                continue
+            if recorded_day <= cutoff:
+                old.unlink()
         try:
             count = int(json.loads(path.read_text()).get("attempts", 0))
         except FileNotFoundError:
@@ -109,13 +117,31 @@ class AiBoardCrawler(BaseCrawler):
         path.write_text(json.dumps({"attempts": count + 1}) + "\n")
         return True
 
-    def is_enabled(self) -> bool:
-        return super().is_enabled() and not self._quarantine_path().exists()
+    def _failure_state(self) -> dict:
+        try:
+            return json.loads(self._quarantine_path().read_text())
+        except FileNotFoundError:
+            return {}
 
-    def _disable(self, reason: str) -> None:
+    def is_enabled(self) -> bool:
+        if not super().is_enabled():
+            return False
+        until = self._failure_state().get("disabled_until")
+        return not until or date.today() >= date.fromisoformat(until)
+
+    def _record_failure(self, reason: str) -> None:
         path = self._quarantine_path()
+        previous = self._failure_state()
+        until = previous.get("disabled_until")
+        # The first request after the seven-day TTL is a half-open probe.
+        count = (2 if until and date.today() >= date.fromisoformat(until)
+                 else int(previous.get("consecutive_failures", 0))) + 1
+        disabled_until = (date.today() + timedelta(days=7)).isoformat() if count >= 3 else None
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"source": self.SOURCE, "reason": reason}, ensure_ascii=False) + "\n")
+        path.write_text(json.dumps({
+            "source": self.SOURCE, "reason": reason,
+            "consecutive_failures": count, "disabled_until": disabled_until,
+        }, ensure_ascii=False) + "\n")
         self.record_fetch_error(reason)
 
     def fetch(self) -> list[RawAnnouncement]:
@@ -125,11 +151,13 @@ class AiBoardCrawler(BaseCrawler):
             return []
         response = self.get(BOARD_URLS[self.SOURCE])
         if response is None:
-            self._disable(self.fetch_error_summary() or "목록 요청 실패")
+            self._record_failure(self.fetch_error_summary() or "목록 요청 실패")
             return []
         items = parse_board(self.SOURCE, response.text)
         if not items:
-            self._disable("공개 목록 구조 변경 또는 항목 없음: 상세 링크 0건")
+            self._record_failure("공개 목록 구조 변경 또는 항목 없음: 상세 링크 0건")
+        else:
+            self._quarantine_path().unlink(missing_ok=True)
         return items
 
 

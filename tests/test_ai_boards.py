@@ -1,5 +1,7 @@
 """Public board parsing and failure isolation without network access."""
 
+import json
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +9,7 @@ import requests
 
 from alert.business_match import suggested_entity
 from alert.crawlers.ai_boards import BOARD_URLS, NipaAiCrawler, parse_board
+from alert.digest.composer import item_line
 
 
 @pytest.mark.parametrize("source,link,expected", [
@@ -31,10 +34,30 @@ def test_parse_failure_quarantines_source_with_reason(tmp_path, monkeypatch):
     state = tmp_path / "nipa_ai.json"
     monkeypatch.setattr(crawler, "_quarantine_path", lambda: state)
     monkeypatch.setattr(crawler, "_budget_path", lambda: tmp_path / "budget.json")
+    monkeypatch.setattr(crawler, "_reserve_request", lambda: True)
     monkeypatch.setattr(crawler, "get", lambda url: SimpleNamespace(text="<html></html>"))
+    for count in (1, 2):
+        assert crawler.fetch() == []
+        assert json.loads(state.read_text())["consecutive_failures"] == count
+        assert crawler.is_enabled() is True
     assert crawler.fetch() == []
     assert "상세 링크 0건" in state.read_text()
+    assert json.loads(state.read_text())["disabled_until"] == (date.today() + timedelta(days=7)).isoformat()
     assert crawler.is_enabled() is False
+
+    expired = json.loads(state.read_text())
+    expired["disabled_until"] = (date.today() - timedelta(days=1)).isoformat()
+    state.write_text(json.dumps(expired))
+    assert crawler.is_enabled() is True
+    monkeypatch.setattr(crawler, "get", lambda url: SimpleNamespace(
+        text='<a href="./nttDetail?nttNo=42">AI바우처 공급기업 모집</a>'))
+    assert len(crawler.fetch()) == 1
+    assert not state.exists()
+
+    state.write_text(json.dumps(expired))
+    monkeypatch.setattr(crawler, "get", lambda url: SimpleNamespace(text="<html></html>"))
+    assert crawler.fetch() == []
+    assert json.loads(state.read_text())["disabled_until"] == (date.today() + timedelta(days=7)).isoformat()
 
 
 def test_daily_budget_stops_third_request(tmp_path, monkeypatch):
@@ -46,6 +69,20 @@ def test_daily_budget_stops_third_request(tmp_path, monkeypatch):
     assert "2회 한도" in crawler.fetch_error_summary()
 
 
+def test_daily_budget_removes_records_older_than_30_days(tmp_path, monkeypatch):
+    crawler = NipaAiCrawler()
+    budget = tmp_path / f"nipa_ai-{date.today().isoformat()}.json"
+    old = tmp_path / f"nipa_ai-{(date.today() - timedelta(days=31)).isoformat()}.json"
+    recent = tmp_path / f"nipa_ai-{(date.today() - timedelta(days=2)).isoformat()}.json"
+    other = tmp_path / f"tipa_ai-{(date.today() - timedelta(days=31)).isoformat()}.json"
+    for path in (old, recent, other):
+        path.write_text('{"attempts": 1}')
+    monkeypatch.setattr(crawler, "_budget_path", lambda: budget)
+    assert crawler._reserve_request()
+    assert not old.exists()
+    assert recent.exists() and other.exists()
+
+
 @pytest.mark.parametrize("title,entity", [
     ("AI 교육 운영기관 모집", "더프로메테우스"),
     ("AI바우처 공급기업 모집", "sociai"),
@@ -54,6 +91,18 @@ def test_daily_budget_stops_third_request(tmp_path, monkeypatch):
 ])
 def test_business_suggestion(title, entity):
     assert suggested_entity(title) == entity
+
+
+def test_unmapped_notice_has_no_business_suggestion():
+    assert suggested_entity("일반 행사 안내") is None
+
+
+def test_digest_shows_entity_only_for_mapped_domain():
+    item = {"title": "일반 행사 안내", "org": "기관", "target": "",
+            "verdict": "알아두세요", "deadline_short": "", "similar_count": 0}
+    assert "검토 사업자" not in item_line(item)
+    item["title"] = "AI 교육 운영기관 모집"
+    assert "검토 사업자: 더프로메테우스" in item_line(item)
 
 
 def test_api_key_is_redacted_from_request_errors(caplog, monkeypatch):

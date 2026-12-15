@@ -17,7 +17,7 @@ ENTITY_BY_DOMAIN = {
 }
 
 
-def suggested_entity(text: str) -> str:
+def suggested_entity(text: str) -> str | None:
     """Return a review suggestion; actual eligibility needs the source notice."""
     domain, _ = DomainClassifier().classify_text(text)
-    return ENTITY_BY_DOMAIN.get(domain, "어반정글")
+    return ENTITY_BY_DOMAIN.get(domain)

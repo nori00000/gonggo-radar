@@ -2428,7 +2428,9 @@ def item_line(item: Dict) -> str:
         head = f"[{item['label']}] {head}"
 
     from ..business_match import suggested_entity
-    parts.append(f"검토 사업자: {suggested_entity(item['title'])} (자격 확인 필요)")
+    entity = suggested_entity(item["title"])
+    if entity:
+        parts.append(f"검토 사업자: {entity} (자격 확인 필요)")
     return f"{head} — " + " · ".join(parts)
 
 
