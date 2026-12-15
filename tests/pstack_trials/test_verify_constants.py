@@ -1,3 +1,5 @@
+"""Check verify-gonggo adapter source and host allowlist constants."""
+
 import importlib.util
 from pathlib import Path
 
