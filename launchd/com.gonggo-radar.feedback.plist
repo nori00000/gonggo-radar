@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.gonggo-radar.feedback</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>GONGGO_PROPOSAL_PR_ENABLED</key><string>__GONGGO_PROPOSAL_ENABLED__</string>
+  </dict>
   <key>ProgramArguments</key><array>
     <string>/bin/bash</string>
     <string>__GONGGO_ROOT__/scripts/feedback_job.sh</string>

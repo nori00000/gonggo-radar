@@ -74,6 +74,8 @@ class KeywordAnalyzer:
             db: Optional Database instance. If None, creates a new connection.
         """
         self.config = get_config()
+        from .rule_weights import load_weights
+        self.feedback_weights = load_weights()
         self.db = db or Database()
         self._own_db = db is None  # Track if we created the DB connection
 
@@ -98,6 +100,8 @@ class KeywordAnalyzer:
         }
         for kw in all_keywords:
             if kw.is_active and kw.category in by_category:
+                if kw.category == "boost":
+                    kw.weight *= self.feedback_weights["keywords"].get(kw.keyword, 1.0)
                 by_category[kw.category].append(kw)
 
         logger.info(
@@ -161,7 +165,8 @@ class KeywordAnalyzer:
             boost_score = min(sum(0.05 * kw.weight for kw in matched_boost), 0.5)
 
         # Total score
-        total_score = min(must_match_score + boost_score, 1.0)
+        total_score = min((must_match_score + boost_score) *
+                          self.feedback_weights["sources"].get(announcement.source, 1.0), 1.0)
 
         # Build reason
         if total_score == 0.0:

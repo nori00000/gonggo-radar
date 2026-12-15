@@ -119,5 +119,14 @@ def report(db, week):
         lines.append("")
     lines += ["## 자유 답장", ""]
     lines += [f"- {row['value'].replace(chr(10), ' ')}" for row in texts] or ["없음"]
-    lines += ["", "규칙 변경은 승인된 제안에 한해 별도 PR 초안에서 검토한다.", ""]
+    from .proposal_approval import history_lines
+    lines += [""] + history_lines(db, week)
+    lines += ["", "규칙 변경은 승인된 제안 PR의 데이터 파일과 CI를 확인한 뒤 반영한다.", ""]
     return "\n".join(lines)
+
+
+def write_report(db, week, out_dir="docs/feedback"):
+    path = Path(out_dir) / f"{week}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(report(db, week), encoding="utf-8")
+    return path

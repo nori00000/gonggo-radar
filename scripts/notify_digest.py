@@ -32,6 +32,7 @@ from alert.digest.checker import (
 )
 from alert.digest.composer import load_items_manifest
 from alert.feedback import connect as feedback_connect, record_card
+from alert.classifier import DomainClassifier
 from alert.utils.redact import redact
 from alert.utils.safe_argparse import (
     RedactingArgumentParser,
@@ -183,7 +184,9 @@ def send_feedback_cards(token, chat_id, thread_id, markdown_path, db_path,
             record_card(ledger, chat_id=chat_id, message_id=result["message_id"],
                         thread_id=thread_id, week=week, item_id=item_id,
                         title=item["title"], source=row["source"],
-                        domain=row["category"] or "", keywords=keywords)
+                        domain=DomainClassifier().classify_text(
+                            f"{item['title']} {row['category'] or ''}")[0],
+                        keywords=keywords)
             sent += 1
     finally:
         announcement_db.close()
