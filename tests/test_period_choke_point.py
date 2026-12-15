@@ -787,7 +787,7 @@ class TestLegacyPollutionIsNormalised:
         """추출기가 있는 소스 행은 정규화 대상이 아니다."""
         self.seed(db, "seis", "2026-09-30")
         assert db.clear_periods_except(PERIOD_EXTRACTORS) == 0
-        assert db.get_unnotified()[0].period_end == "2026-09-30"
+        assert db.get_unnotified(today="2026-09-01")[0].period_end == "2026-09-30"
 
     def test_empty_keep_list_clears_everything(self, db):
         """허용목록이 비면(추출기 로드 실패) 전부 비운다 - fail-closed."""
@@ -891,7 +891,7 @@ class TestGate11Reproductions:
             (0, "2026-09-30"), (1, None),
         ]
         assert rows[0]["source_id"] == "fnc:42"       # 새 행 (레거시 아님)
-        assert [a.source_id for a in db.get_unnotified()] == ["fnc:42"]
+        assert [a.source_id for a in db.get_unnotified(today="2026-09-01")] == ["fnc:42"]
 
     def test_stale_seis_row_is_revalidated_and_not_notified(self, db):
         """재수집되지 않은 seis 행도 **근거를 다시 본다**."""
@@ -1053,7 +1053,7 @@ class TestGate12Reproductions:
 
         # ① 근거가 있는 수집 -> 기간이 생긴다
         self.recrawl(db, "2026.10.01 ~ 2026.10.31")
-        assert db.get_unnotified()[0].period_end == "2026-10-31"
+        assert db.get_unnotified(today="2026-09-01")[0].period_end == "2026-10-31"
 
         # ② 근거가 철회된 재수집 -> NULL
         self.recrawl(db, "접수기간 미정 / 교육기간 2026.10.01 ~ 2026.10.31")

@@ -47,7 +47,9 @@ crawler:
         - "치유"
         - "사회적기업"
     kstartup:
-      enabled: true
+      # 운영 환경에 DATA_GO_KR_API_KEY가 없어 실제 요청 없이 매번 0건이다.
+      # 키 설정과 API 응답 검증 후 다시 활성화한다.
+      enabled: false
       base_url: "https://apis.data.go.kr/B552735/kisedKstartupService01"
     # P2-S 계약 §2 (2026-09-15 실측 비활성화): www.smes.go.kr/main/sportsBsnsPolicy
     # 가 portal.smes.go.kr/home/sportsBsnsPolicy 로 302 이전했고, 이전지는
@@ -58,7 +60,8 @@ crawler:
       enabled: false
       base_url: "https://www.smes.go.kr"
     subsidy24:
-      enabled: true
+      # kstartup과 같은 API 키 부재. 성공 0건으로 보이는 오해를 막는다.
+      enabled: false
       base_url: "https://apis.data.go.kr/B554287/SubsidyBusinessInfoService/getSubsidyBusinessInfo"
     forest_service:
       enabled: true
@@ -70,7 +73,9 @@ crawler:
       enabled: true
       base_url: "https://www.gafi.or.kr"
     gbsa:
-      enabled: true
+      # /board/notice.do가 반복 403. 공식 지원사업은 경기기업비서로 이전되어
+      # 현재 HTML 크롤러의 목적지와 구조가 달라졌다. 전용 파서 확인 전 비활성.
+      enabled: false
       base_url: "https://www.gbsa.or.kr"
     socialenterprise:
       enabled: true
@@ -95,7 +100,9 @@ crawler:
       enabled: true
       base_url: "https://www.semas.or.kr"
     kosmes:
-      enabled: true
+      # 2026-12-15 Playwright와 requests 양쪽 모두 접속 시간 초과.
+      # 접근 가능한 공식 목록 경로를 확인할 때까지 비활성.
+      enabled: false
       base_url: "https://www.kosmes.or.kr"
     ipet:
       enabled: true

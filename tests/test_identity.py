@@ -365,7 +365,7 @@ class TestLegacyRowsGoDark:
 
     def test_legacy_seis_rows_are_marked_and_silenced(self, db):
         self.seed(db, "seis", "8371", title="옛 seis 행")
-        assert len(db.get_unnotified()) == 1
+        assert len(db.get_unnotified(today="2026-09-01")) == 1
 
         assert db.mark_legacy_rows(EVIDENCE_KEYS) == 1
 
@@ -387,7 +387,7 @@ class TestLegacyRowsGoDark:
                                   ("g2b", "2026-00"), ("fowi", "9191")):
             self.seed(db, source, source_id)
         assert db.mark_legacy_rows(EVIDENCE_KEYS) == 0
-        assert len(db.get_unnotified()) == 4
+        assert len(db.get_unnotified(today="2026-09-01")) == 4
 
     def test_new_seis_rows_are_untouched(self, db):
         self.seed(db, "seis", "u:abcd1234", period_end="2026-11-30")
@@ -420,4 +420,4 @@ class TestLegacyRowsGoDark:
         assert [(r["source_id"], r["legacy"], r["period_end"]) for r in rows] == [
             ("u:abcd1234", 0, "2026-09-30"), ("8371", 1, None),
         ]
-        assert [a.source_id for a in db.get_unnotified()] == ["u:abcd1234"]
+        assert [a.source_id for a in db.get_unnotified(today="2026-09-01")] == ["u:abcd1234"]

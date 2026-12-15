@@ -6331,6 +6331,41 @@ def test_drain_expired_queues_keeps_ids_that_failed_to_delete(tmp_path, monkeypa
     assert state_mod.superseded_message_ids(w36) == [2040]
 
 
+def test_drain_expired_queues_stops_after_permanent_rejection(tmp_path, monkeypatch):
+    from scripts import notify_digest
+
+    state = state_mod.default_state("2026-W36")
+    state["status"] = "expired"
+    state = state_mod.record_superseded(state, [2040])
+    path = tmp_path / "2026-W36.state.json"
+    state_mod.save_state(path, state)
+    attempts = []
+    monkeypatch.setattr(notify_digest, "delete_message", lambda *args: (
+        attempts.append(args[-1]) or False, "Bad Request: message can't be deleted"))
+    assert notify_digest.drain_expired_queues("T", -100, tmp_path, "2026-W37") == 0
+    assert notify_digest.drain_expired_queues("T", -100, tmp_path, "2026-W37") == 0
+    assert attempts == [2040]
+    saved = state_mod.load_state(path, "2026-W36")
+    assert saved["cleanup_abandoned_message_ids"] == [2040]
+    assert state_mod.superseded_message_ids(saved) == []
+
+
+def test_drain_expired_queues_skips_messages_older_than_48_hours(tmp_path, monkeypatch):
+    from scripts import notify_digest
+
+    state = state_mod.default_state("2026-W36")
+    state["status"] = "expired"
+    state = state_mod.record_superseded(state, [2041])
+    state["message_sent_at"] = {"2041": "2026-01-01T00:00:00+00:00"}
+    path = tmp_path / "2026-W36.state.json"
+    state_mod.save_state(path, state)
+    monkeypatch.setattr(notify_digest, "delete_message", lambda *args: pytest.fail("old message deletion attempted"))
+    assert notify_digest.drain_expired_queues("T", -100, tmp_path, "2026-W37") == 0
+    saved = state_mod.load_state(path, "2026-W36")
+    assert saved["cleanup_abandoned_message_ids"] == [2041]
+    assert state_mod.superseded_message_ids(saved) == []
+
+
 def test_drain_expired_queues_ignores_open_issues(tmp_path, monkeypatch):
     """만료되지 않은 호의 큐는 건드리지 않는다."""
     from scripts import notify_digest

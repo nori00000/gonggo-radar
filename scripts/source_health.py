@@ -80,6 +80,7 @@ VERDICT_STALE = "오래된 목록"
 # 재지 못한 것을 "접속 실패"로 적으면 남의 서버에 내 문제를 뒤집어씌우게 된다.
 VERDICT_SKIPPED = "미점검"      # --no-probe 또는 작업 예산 초과
 VERDICT_UNTESTABLE = "점검 불가"  # 크롤러 객체를 만들지 못함 (전적으로 로컬 문제)
+VERDICT_DISABLED = "비활성"       # 운영 설정에서 끈 소스, 오류율 분모에서 제외
 
 # GET 1회로는 **1차 수집 전략을 재현할 수 없는** 소스 (크롤러 코드 실측).
 # 판정은 바꾸지 않는다 — 비고에 한 줄로 붙여, 프로브의 한계를 판정으로 오독하지
@@ -408,6 +409,7 @@ def probe_source(
             probe.final_url = current
             response = None
             continue
+
         break
 
     probe.status = getattr(response, "status_code", None)
@@ -605,6 +607,14 @@ def build_report(
             ))
             continue
 
+        enabled = getattr(crawler, "is_enabled", None)
+        if callable(enabled) and not enabled():
+            rows.append(SourceHealth(
+                source=name, probe=Probe(url=probe_url_for(crawler), skipped=True),
+                verdict=VERDICT_DISABLED, note="운영 설정에서 비활성",
+            ))
+            continue
+
         spent = clock() - job_started
         if spent >= job_budget_sec:
             probe = Probe(url=probe_url_for(crawler), skipped=True,
@@ -700,7 +710,7 @@ def render_markdown(rows: Sequence[SourceHealth],
     for verdict in (VERDICT_OK, VERDICT_EMPTY, VERDICT_UNREACHABLE,
                     VERDICT_PARSE_FAIL, VERDICT_STALE):
         lines.append(f"- {verdict}: {counts.get(verdict, 0)}")
-    for non_verdict in (VERDICT_SKIPPED, VERDICT_UNTESTABLE):
+    for non_verdict in (VERDICT_SKIPPED, VERDICT_UNTESTABLE, VERDICT_DISABLED):
         if counts.get(non_verdict):
             lines.append(f"- {non_verdict}(판정 아님): {counts[non_verdict]}")
     return "\n".join(lines) + "\n"
@@ -727,9 +737,14 @@ def health_summary_line(rows: Sequence[SourceHealth],
     for verdict in (VERDICT_OK, VERDICT_EMPTY, VERDICT_UNREACHABLE,
                     VERDICT_PARSE_FAIL, VERDICT_STALE):
         parts.append(f"{verdict} {counts.get(verdict, 0)}")
-    for non_verdict in (VERDICT_SKIPPED, VERDICT_UNTESTABLE):
+    for non_verdict in (VERDICT_SKIPPED, VERDICT_UNTESTABLE, VERDICT_DISABLED):
         if counts.get(non_verdict):
             parts.append(f"{non_verdict} {counts[non_verdict]}")
+    measured = sum(counts.get(name, 0) for name in (
+        VERDICT_OK, VERDICT_EMPTY, VERDICT_UNREACHABLE,
+        VERDICT_PARSE_FAIL, VERDICT_STALE))
+    errors = counts.get(VERDICT_UNREACHABLE, 0) + counts.get(VERDICT_PARSE_FAIL, 0)
+    parts.append(f"오류율 {errors / measured:.0%}" if measured else "오류율 미측정")
     failing = [row.source for row in rows
                if row.verdict in (VERDICT_UNREACHABLE, VERDICT_PARSE_FAIL)]
     line = f"[{today.isoformat()}] " + " · ".join(parts)

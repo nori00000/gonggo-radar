@@ -386,6 +386,20 @@ class TestJobBudget:
         assert "예산 초과" in [r for r in rows if r.source == "beta"][0].note
 
 
+def test_disabled_source_is_not_probed_or_counted_as_error(tmp_path):
+    from scripts.source_health import VERDICT_DISABLED, health_summary_line
+
+    class Disabled(_FakeCrawler):
+        def is_enabled(self):
+            return False
+
+    rows = build_report(str(_make_db(tmp_path)), crawlers={"disabled": Disabled},
+                        prober=lambda crawler: pytest.fail("disabled source probed"),
+                        today=TODAY)
+    assert rows[0].verdict == VERDICT_DISABLED
+    assert "오류율 미측정" in health_summary_line(rows, TODAY)
+
+
 # ---------------------------------------------------------------------------
 # 판정 5분류
 # ---------------------------------------------------------------------------
@@ -793,6 +807,7 @@ class TestHealthSummaryLine:
         assert f"{VERDICT_EMPTY} 1" in line
         assert f"{VERDICT_UNREACHABLE} 2" in line
         assert f"{VERDICT_PARSE_FAIL} 1" in line
+        assert "오류율 60%" in line
         assert line.endswith("— 실패: semas, ggeea, epis")
 
     def test_says_so_when_nothing_failed(self):
