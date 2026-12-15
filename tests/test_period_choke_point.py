@@ -785,9 +785,9 @@ class TestLegacyPollutionIsNormalised:
 
     def test_extractor_sources_are_never_touched(self, db):
         """추출기가 있는 소스 행은 정규화 대상이 아니다."""
-        self.seed(db, "seis", "2026-09-30")
+        self.seed(db, "seis", PLANTED)
         assert db.clear_periods_except(PERIOD_EXTRACTORS) == 0
-        assert db.get_unnotified()[0].period_end == "2026-09-30"
+        assert db.get_unnotified()[0].period_end == PLANTED
 
     def test_empty_keep_list_clears_everything(self, db):
         """허용목록이 비면(추출기 로드 실패) 전부 비운다 - fail-closed."""
@@ -873,9 +873,13 @@ class TestGate11Reproductions:
         )
         assert db.mark_legacy_rows(EVIDENCE_KEYS) == 1
 
+        period_start = date.today()
+        period_end = period_start + timedelta(days=30)
         fresh = RawAnnouncement(
             source="seis", source_id="fnc:42", title="지원사업 공고", url=url,
-            raw_data=json.dumps({"date": "접수기간 2026.09.01 ~ 2026.09.30"}),
+            raw_data=json.dumps({
+                "date": f"접수기간 {period_start:%Y.%m.%d} ~ {period_end:%Y.%m.%d}"
+            }),
         )
         assert db.exists(fresh) is False         # 옛 행과 만나지 않는다
         db.insert_announcement(
@@ -888,7 +892,7 @@ class TestGate11Reproductions:
             " ORDER BY legacy"
         ).fetchall()
         assert [(r["legacy"], r["period_end"]) for r in rows] == [
-            (0, "2026-09-30"), (1, None),
+            (0, period_end.isoformat()), (1, None),
         ]
         assert rows[0]["source_id"] == "fnc:42"       # 새 행 (레거시 아님)
         assert [a.source_id for a in db.get_unnotified()] == ["fnc:42"]
@@ -1038,8 +1042,8 @@ class TestGate12Reproductions:
     def test_a_retracted_period_never_comes_back(self, db):
         """철회된 기간이 다음 실행에서 부활하지 않는다 (HIGH ② REGRESSED).
 
-        ① 10월 범위로 수집 ② ``접수기간 미정 / 교육기간 …`` 으로 재수집하면
-        NULL ③ 그 다음 ``fetch()=[]`` 실행의 재검증에서 10월 범위가
+        ① 유효한 기간으로 수집 ② ``접수기간 미정 / 교육기간 …`` 으로 재수집하면
+        NULL ③ 그 다음 ``fetch()=[]`` 실행의 재검증에서 해당 기간이
         되살아났다 - 기간만 갱신하고 **근거**(raw_data.date)를 남겨서다.
         """
         db.insert_announcement(
@@ -1051,19 +1055,23 @@ class TestGate12Reproductions:
             )
         )
 
+        period_start = date.today()
+        period_end = period_start + timedelta(days=30)
+        period_text = f"{period_start:%Y.%m.%d} ~ {period_end:%Y.%m.%d}"
+
         # ① 근거가 있는 수집 -> 기간이 생긴다
-        self.recrawl(db, "2026.10.01 ~ 2026.10.31")
-        assert db.get_unnotified()[0].period_end == "2026-10-31"
+        self.recrawl(db, period_text)
+        assert db.get_unnotified()[0].period_end == period_end.isoformat()
 
         # ② 근거가 철회된 재수집 -> NULL
-        self.recrawl(db, "접수기간 미정 / 교육기간 2026.10.01 ~ 2026.10.31")
+        self.recrawl(db, f"접수기간 미정 / 교육기간 {period_text}")
         assert db.get_unnotified()[0].period_end is None
         stored = json.loads(
             db._conn.execute("SELECT raw_data FROM announcements").fetchone()[
                 "raw_data"
             ]
         )
-        assert stored["date"] == "접수기간 미정 / 교육기간 2026.10.01 ~ 2026.10.31"
+        assert stored["date"] == f"접수기간 미정 / 교육기간 {period_text}"
 
         # ③ 다음 실행(fetch()=[])의 재검증에서도 부활하지 않는다
         assert db.revalidate_periods(
