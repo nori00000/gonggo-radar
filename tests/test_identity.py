@@ -15,7 +15,7 @@
 
 import ast
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -334,17 +334,19 @@ class TestLegacyRowsGoDark:
     def db(self, tmp_path):
         yield Database(db_path=tmp_path / "announcements.db")
 
-    def seed(self, db, source, source_id, title="공고", period_end="2026-10-31"):
+    def seed(self, db, source, source_id, title="공고", period_end=None):
+        period_start = date.today()
+        period_end = period_end or (period_start + timedelta(days=30)).isoformat()
         db._conn.execute(
             "INSERT INTO announcements (source, source_id, title, url,"
             " raw_data, period_start, period_end, relevance_score,"
             " created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (source, source_id, title, f"https://x/{source_id}",
-             json.dumps({"date": "2026.10.01 ~ 2026.10.31",
+             json.dumps({"date": f"{period_start:%Y.%m.%d} ~ {date.fromisoformat(period_end):%Y.%m.%d}",
                          "date_field": "li.swiper-slide p.date"},
                         ensure_ascii=False),
-             "2026-10-01", period_end, 0.9,
+             period_start.isoformat(), period_end, 0.9,
              datetime.now().isoformat(), datetime.now().isoformat()),
         )
         db._conn.commit()
@@ -402,11 +404,14 @@ class TestLegacyRowsGoDark:
         self.seed(db, "seis", "8371", title="옛 행")
         db.mark_legacy_rows(EVIDENCE_KEYS)
 
+        period_start = date.today()
+        period_end = period_start + timedelta(days=30)
         fresh = RawAnnouncement(
             source="seis", source_id="u:abcd1234", title="새 행",
             url="https://www.seis.or.kr/subPage.do?fncPbofrSn=8371",
             raw_data=json.dumps(
-                {"date": "접수기간 2026.09.01 ~ 2026.09.30"}, ensure_ascii=False
+                {"date": f"접수기간 {period_start:%Y.%m.%d} ~ {period_end:%Y.%m.%d}"},
+                ensure_ascii=False,
             ),
         )
         assert db.exists(fresh) is False
@@ -418,6 +423,6 @@ class TestLegacyRowsGoDark:
             " ORDER BY legacy"
         ).fetchall()
         assert [(r["source_id"], r["legacy"], r["period_end"]) for r in rows] == [
-            ("u:abcd1234", 0, "2026-09-30"), ("8371", 1, None),
+            ("u:abcd1234", 0, period_end.isoformat()), ("8371", 1, None),
         ]
         assert [a.source_id for a in db.get_unnotified()] == ["u:abcd1234"]
