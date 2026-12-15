@@ -84,7 +84,7 @@ class BizinfoCrawler(BaseCrawler):
             "searchCnt": self.search_cnt,
         }
 
-        self.logger.debug(f"Fetching from Bizinfo API with params: {params}")
+        self.logger.debug("Fetching from Bizinfo API (key redacted)")
 
         response = self.get(self.API_ENDPOINT, params=params)
         if not response:
