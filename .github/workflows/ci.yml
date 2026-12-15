@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, wsl1]
 
     steps:
       - name: Checkout code
@@ -32,7 +32,7 @@ jobs:
           TELEGRAM_CHAT_ID: "test"
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, wsl1]
 
     steps:
       - name: Checkout code
