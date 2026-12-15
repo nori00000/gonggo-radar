@@ -429,7 +429,7 @@ class Database:
                 return row["id"]
             return None
 
-    def get_unnotified(self) -> List[AnalyzedAnnouncement]:
+    def get_unnotified(self, today: Optional[str] = None) -> List[AnalyzedAnnouncement]:
         """Return all announcements that have not been notified yet.
 
         옛 규칙으로 저장된 행(``legacy``)은 아무 것도 주장할 수 없으므로
@@ -451,9 +451,9 @@ class Database:
                AND legacy = 0
                AND council_only = 0
                AND COALESCE(kind, 'gonggo') <> 'media'
-               AND (period_end IS NULL OR period_end = '' OR period_end >= date('now'))
+               AND (period_end IS NULL OR period_end = '' OR period_end >= date(COALESCE(?, 'now')))
              ORDER BY relevance_score DESC, created_at DESC
-            """
+            """, (today,)
         ).fetchall()
         return [self._row_to_announcement(r) for r in rows]
 

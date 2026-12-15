@@ -37,8 +37,7 @@ class GgeeaCrawler(BaseCrawler):
     # 보조 번들은 이 호스트에만 (라운드 2).
     TLS_PREFIXES = ("https://www.ggeea.or.kr/",)
     BOARD_PATHS = [
-        "/bbs/board.php?bo_table=notice",  # 공지사항
-        "/news",                            # 사업공고
+        "/Home/H60000/H60200/boardList",  # 사업공고
     ]
 
     def __init__(self):
@@ -142,6 +141,19 @@ class GgeeaCrawler(BaseCrawler):
         for row in rows:
             cells = row.find_all("td")
             if len(cells) < 2:
+                continue
+
+            # 2026년 개편 게시판은 열 이름을 data-label에 둔다.
+            current_link = row.select_one("td.board-list-title a.board-title")
+            if current_link:
+                href = current_link.get("href", "")
+                items.append({
+                    "title": current_link.get_text(" ", strip=True),
+                    "link": "/Home/H60000/H60200/" + href.lstrip("/"),
+                    "author": (row.select_one('td[data-label="작성자"]') or row).get_text(" ", strip=True),
+                    "category": "사업공고",
+                    "date": (row.select_one("td.board-term") or row).get_text(" ", strip=True),
+                })
                 continue
 
             title_link = None
@@ -306,6 +318,7 @@ class GgeeaCrawler(BaseCrawler):
             return ""
 
         id_params = [
+            r"board_key=(\d+)",
             r"announcementId=(\d+)", r"notifyId=(\d+)", r"nttId=(\d+)",
             r"seq=(\d+)", r"idx=(\d+)", r"no=(\d+)",
             r"articleId=(\d+)", r"artclId=(\d+)",

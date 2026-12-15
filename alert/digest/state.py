@@ -21,6 +21,7 @@ import os
 import re
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -628,6 +629,11 @@ def record_preview_messages(state: Dict, message_ids, item_urls=None,
     updated = dict(state)
     ids = [int(mid) for mid in message_ids]
     updated["preview_message_ids"] = ids
+    sent_at = dict(updated.get("message_sent_at") or {})
+    timestamp = datetime.now(timezone.utc).isoformat()
+    for mid in ids:
+        sent_at[str(mid)] = timestamp
+    updated["message_sent_at"] = sent_at
     items = dict(updated.get("preview_items") or {})
     urls = list(item_urls or [])
     # V4 계약 ①: 보류 번호도 같은 미리보기에 묶는다 (`핀 n` 의 좌표).
@@ -660,7 +666,13 @@ def record_notice_messages(state: Dict, message_ids) -> Dict:
     가리키지 못한다).
     """
     updated = dict(state)
-    updated["notice_message_ids"] = [int(mid) for mid in message_ids]
+    ids = [int(mid) for mid in message_ids]
+    updated["notice_message_ids"] = ids
+    sent_at = dict(updated.get("message_sent_at") or {})
+    timestamp = datetime.now(timezone.utc).isoformat()
+    for mid in ids:
+        sent_at[str(mid)] = timestamp
+    updated["message_sent_at"] = sent_at
     return updated
 
 

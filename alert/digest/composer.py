@@ -3139,6 +3139,36 @@ def render_kakao(data: Dict, headline: Optional[str] = None) -> str:
     return "\n".join(kakao_blocks(data, headline)).rstrip() + "\n"
 
 
+def operations_summary(markdown_path: Path, week: str) -> str:
+    """Wednesday health result and unanswered cards from the previous issue."""
+    observe = markdown_path.parent / "observe"
+    health_files = sorted(observe.glob("health-*.summary.txt"))
+    health = "소스 점검 정보 없음"
+    if health_files:
+        latest = health_files[-1]
+        if (datetime.now().timestamp() - latest.stat().st_mtime) <= 8 * 86400:
+            health = latest.read_text(encoding="utf-8").strip() or health
+        else:
+            health = "소스 점검 8일 초과"
+    feedback_db = Path(os.environ.get("GONGGO_FEEDBACK_DB", "data/feedback.db"))
+    unanswered = "피드백 정보 없음"
+    if feedback_db.exists():
+        conn = sqlite3.connect(f"file:{feedback_db.resolve()}?mode=ro", uri=True)
+        try:
+            issue_day = datetime.strptime(week + "-1", "%G-W%V-%u").date()
+            previous = issue_day - timedelta(days=7)
+            prev_week = f"{previous.isocalendar().year}-W{previous.isocalendar().week:02d}"
+            cards = conn.execute("SELECT COUNT(*) FROM cards WHERE week=?", (prev_week,)).fetchone()[0]
+            responded = conn.execute("""SELECT COUNT(DISTINCT item_id) FROM feedback
+                WHERE week=? AND kind IN ('y','n','text')""", (prev_week,)).fetchone()[0]
+            unanswered = f"이전 호 피드백 미응답 {max(0, cards - responded)}/{cards}"
+        except sqlite3.Error:
+            unanswered = "피드백 집계 실패"
+        finally:
+            conn.close()
+    return f"{health} · {unanswered}"
+
+
 def compose_digest(
     db_path: str,
     week_str: Optional[str] = None,
@@ -3179,6 +3209,13 @@ def compose_digest(
     )
 
     markdown = render_markdown(data)
+    if data_kind(data) == "weekly" and output_path:
+        marker = f"{headline_label(KIND_WEEKLY)}: {MARKER}\n"
+        markdown = markdown.replace(
+            marker,
+            marker + f"\n운영 상태: {operations_summary(Path(output_path), data['week'])}\n",
+            1,
+        )
 
     if output_path:
         output_path = Path(output_path)

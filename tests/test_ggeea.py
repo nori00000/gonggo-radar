@@ -42,6 +42,7 @@ class TestGgeeaCrawler:
             assert crawler._extract_post_id("https://example.com?nttId=12345") == "12345"
             assert crawler._extract_post_id("https://example.com?seq=67890") == "67890"
             assert crawler._extract_post_id("https://example.com?idx=54321") == "54321"
+            assert crawler._extract_post_id("https://www.ggeea.or.kr/Home/H60000/H60200/boardView?board_key=6483") == "6483"
 
             # Path-based ID
             assert crawler._extract_post_id("https://example.com/view/123456") == "123456"

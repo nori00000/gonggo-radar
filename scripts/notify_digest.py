@@ -8,7 +8,9 @@
 
 import json
 import os
+import sqlite3
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # sys.path 보정
@@ -29,6 +31,7 @@ from alert.digest.checker import (
     recheck_manifest,
 )
 from alert.digest.composer import load_items_manifest
+from alert.feedback import connect as feedback_connect, record_card
 from alert.utils.redact import redact
 from alert.utils.safe_argparse import (
     RedactingArgumentParser,
@@ -136,6 +139,58 @@ def send_chunk(token, chat_id, thread_id, text):
     return True, result.get("message_id"), ""
 
 
+def send_feedback_cards(token, chat_id, thread_id, markdown_path, db_path,
+                        feedback_db_path=None):
+    """Send one feedback card per verified manifest item, once per issue."""
+    manifest = load_items_manifest(markdown_path)
+    if not manifest:
+        return 0
+    week = manifest.get("week", "")
+    feedback_db_path = feedback_db_path or os.environ.get(
+        "GONGGO_FEEDBACK_DB", "data/feedback.db")
+    ledger = feedback_connect(feedback_db_path)
+    announcement_db = sqlite3.connect(f"file:{Path(db_path).resolve()}?mode=ro", uri=True)
+    announcement_db.row_factory = sqlite3.Row
+    sent = 0
+    try:
+        for item in manifest["items"]:
+            item_id = int(item["id"])
+            if ledger.execute("SELECT 1 FROM cards WHERE week=? AND item_id=?",
+                              (week, item_id)).fetchone():
+                continue
+            row = announcement_db.execute(
+                "SELECT source,category,matched_keywords FROM announcements WHERE id=?",
+                (item_id,)).fetchone()
+            if row is None:
+                continue
+            keyboard = {"inline_keyboard": [[
+                {"text": "👍 관련", "callback_data": f"grfb:y:{week}:{item_id}"},
+                {"text": "👎 무관", "callback_data": f"grfb:n:{week}:{item_id}"},
+            ]]}
+            ok, result, error = _post(token, "sendMessage", {
+                "chat_id": chat_id, "message_thread_id": thread_id,
+                "text": f"{item['title']}\n{item['url']}\n자유 의견은 이 카드에 답장하세요.",
+                "disable_web_page_preview": True,
+                "reply_markup": json.dumps(keyboard, ensure_ascii=False),
+            })
+            if not ok or not isinstance(result.get("message_id"), int):
+                _err(f"⚠️  피드백 카드 전송 실패 item_id={item_id}: {error}")
+                break
+            try:
+                keywords = json.loads(row["matched_keywords"] or "[]")
+            except ValueError:
+                keywords = []
+            record_card(ledger, chat_id=chat_id, message_id=result["message_id"],
+                        thread_id=thread_id, week=week, item_id=item_id,
+                        title=item["title"], source=row["source"],
+                        domain=row["category"] or "", keywords=keywords)
+            sent += 1
+    finally:
+        announcement_db.close()
+        ledger.close()
+    return sent
+
+
 def delete_message(token, chat_id, message_id):
     """옛 미리보기·안내 삭제 (V4 계약 ②). 반환: (ok, 오류요지).
 
@@ -148,6 +203,28 @@ def delete_message(token, chat_id, message_id):
         "message_id": message_id,
     })
     return ok, error
+
+
+def deletion_is_permanent(error):
+    """Telegram이 다시 시도해도 지울 수 없다고 확정한 응답."""
+    value = (error or "").lower()
+    return any(reason in value for reason in (
+        "message can't be deleted", "message to delete not found",
+        "message cannot be deleted", "message can't be found",
+    ))
+
+
+def deletion_window_expired(state, message_id, now=None):
+    stamp = (state.get("message_sent_at") or {}).get(str(message_id))
+    if not stamp:
+        return False  # 옛 상태는 시각을 모른다. API의 확정 오류를 보고 중단한다.
+    try:
+        sent = datetime.fromisoformat(stamp)
+        if sent.tzinfo is None:
+            return False
+        return (now or datetime.now(timezone.utc)) - sent >= timedelta(hours=48)
+    except (TypeError, ValueError):
+        return False
 
 
 def clear_card(token, chat_id, message_id):
@@ -552,6 +629,13 @@ def main():
     if rc == 0 and prepared is not None and delivered_all and message_ids:
         expire_stale_issues(markdown_path.parent, week)
         drain_expired_queues(token, chat_id, markdown_path.parent, week)
+        if os.environ.get("GONGGO_FEEDBACK_CARDS_ENABLED") == "1":
+            try:
+                count = send_feedback_cards(token, chat_id, thread_id,
+                                            markdown_path, args.db)
+                _out(f"피드백 카드 {count}건 전송")
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                _err(f"⚠️  피드백 카드 준비 실패: {redact(exc)}")
     else:
         _out("옛 호 만료·회수 보류 — 새 미리보기 게시가 확인되지 않았습니다")
     return rc
@@ -688,16 +772,26 @@ def drain_expired_queues(token, chat_id, out_dir, week) -> int:
         if not queue:
             continue
         remaining = []
+        abandoned = []
         for mid in queue:
+            if deletion_window_expired(current, mid):
+                abandoned.append(mid)
+                _err(f"⚠️  만료 호 {key} 48시간 경과(삭제 생략) message_id={mid}")
+                continue
             ok, error = delete_message(token, chat_id, mid)
             if ok:
                 deleted += 1
+                continue
+            if deletion_is_permanent(error):
+                abandoned.append(mid)
+                _err(f"⚠️  만료 호 {key} 메시지 삭제 불가(재시도 중단) message_id={mid}: {error}")
                 continue
             remaining.append(mid)
             _err(f"⚠️  만료 호 {key} 메시지 회수 실패(다음 회차 재시도) "
                  f"message_id={mid}: {error}")
         if remaining == queue:
             continue
+        processed = set(queue) - set(remaining)
         try:
             handle = state_mod.acquire_lock(
                 state_mod.lock_path(key, out_dir), blocking=False)
@@ -706,7 +800,12 @@ def drain_expired_queues(token, chat_id, out_dir, week) -> int:
         try:
             state_mod.update_state_locked(
                 path, key,
-                lambda cur, ids=remaining: state_mod.set_superseded(cur, ids))
+                lambda cur, done=processed, lost=abandoned: {
+                    **state_mod.set_superseded(cur, [mid for mid in
+                        state_mod.superseded_message_ids(cur) if mid not in done]),
+                    "cleanup_abandoned_message_ids": list(dict.fromkeys(
+                        (cur.get("cleanup_abandoned_message_ids") or []) + lost)),
+                })
         except (state_mod.StateError, state_mod.TransitionError, OSError) as exc:
             _err(f"⚠️  만료 호 {key} 큐 갱신 실패: {redact(exc)}")
         finally:

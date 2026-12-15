@@ -45,3 +45,5 @@ form_info.json
 logs/
 .omc/
 digests/
+# Weekly feedback reports contain verbatim private replies; keep the README tracked.
+docs/feedback/20*.md
