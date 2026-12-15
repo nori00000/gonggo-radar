@@ -17,3 +17,8 @@ verify = _load_verify()
 
 def test_source_constant():
     assert verify.SOURCE == "forest_press"
+
+
+def test_allowed_hosts():
+    assert verify.ALLOWED_HOSTS == frozenset({"www.forest.go.kr", "forest.go.kr"})
+    assert "api.telegram.org" not in verify.ALLOWED_HOSTS
