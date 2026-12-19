@@ -13,11 +13,14 @@ python3 - "${SOURCE}" "${TARGET}" "${OPERATING_ROOT}" "${HOME}" <<'PY'
 from pathlib import Path
 from sys import argv
 from xml.sax.saxutils import escape
+import os
 
 source, target, operating_root, home = map(Path, argv[1:])
 template = source.read_text()
 rendered = template.replace("__GONGGO_ROOT__", escape(str(operating_root)))
 rendered = rendered.replace("__GONGGO_HOME__", escape(str(home)))
+rendered = rendered.replace("__GONGGO_PROPOSAL_ENABLED__",
+                            "1" if os.environ.get("GONGGO_PROPOSAL_PR_ENABLED") == "1" else "0")
 target.write_text(rendered)
 PY
 plutil -lint "${TARGET}"

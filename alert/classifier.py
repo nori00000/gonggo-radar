@@ -78,6 +78,8 @@ class DomainClassifier:
         """Initialize. config is ClassifierConfig (optional)."""
         self.method = config.method if config else "keyword"
         self.threshold = config.claude_classify_threshold if config else 0.6
+        from .rule_weights import load_weights
+        self.feedback_weights = load_weights()["domains"]
 
     def classify(self, ann) -> tuple[str, float]:
         """Classify an announcement into a business domain.
@@ -133,7 +135,7 @@ class DomainClassifier:
                     score += 1.0
 
             if total_possible > 0:
-                scores[domain] = score / total_possible
+                scores[domain] = (score / total_possible) * self.feedback_weights.get(domain, 1.0)
 
         if not scores:
             return ("", 0.0)
@@ -168,7 +170,8 @@ class DomainClassifier:
                     score += 1.0
 
             if total_possible > 0 and score > 0:
-                results.append((domain, min(score / total_possible, 1.0)))
+                results.append((domain, min((score / total_possible) *
+                                             self.feedback_weights.get(domain, 1.0), 1.0)))
 
         results.sort(key=lambda x: x[1], reverse=True)
         return results

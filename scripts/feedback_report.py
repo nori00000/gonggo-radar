@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from alert.feedback import connect, report  # noqa: E402
+from alert.feedback import connect, write_report  # noqa: E402
 
 
 def main(argv=None):
@@ -22,14 +22,10 @@ def main(argv=None):
     week = args.week or f"{year}-W{week_num:02d}"
     db = connect(args.db)
     try:
-        body = report(db, week)
+        path = write_report(db, week, args.out_dir)
     finally:
         db.close()
-    path = Path(args.out_dir) / f"{week}.md"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
     print(path)
-    print(body)
     return 0
 
 
